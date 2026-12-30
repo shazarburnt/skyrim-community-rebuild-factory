@@ -1,0 +1,5 @@
+name: Queue check
+on: {push: {branches: [queue-check]}}
+jobs:
+  linux: {runs-on: ubuntu-latest, continue-on-error: true, steps: [{run: echo ok}]}
+  windows: {runs-on: windows-2022, continue-on-error: true, steps: [{run: echo ok}]}
