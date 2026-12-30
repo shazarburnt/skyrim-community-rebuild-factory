@@ -735,18 +735,46 @@ namespace {
         auto* cam = RE::PlayerCamera::GetSingleton();
         Note("on arrival: {}", Numbers());
         Result(std::abs(Ini("fVanityModeMaxDist:Camera") - 1600.0f) < 2.0f, kM, "its 75 feet are on by themselves after loading a save that never had it");
-        for (int i = 0; i < 2; ++i) {  // where there is a view
+        // open ground: try places and directions, keep the one where nothing stands behind the character
+        Menu("SetBoth", 200.0f, 20.0f);
+        RE::NiPoint3 spot{};
+        float spotYaw = 0.0f, best = 0.0f;
+        for (auto& at : { RE::NiPoint3{ 2000, -14000, -3000 }, RE::NiPoint3{ -10000, -14000, -3000 }, RE::NiPoint3{ 8000, -24000, -3000 }, RE::NiPoint3{ -6000, -2000, -3000 }, RE::NiPoint3{ 12000, 6000, -3000 }, RE::NiPoint3{ -22000, 4000, -3000 } }) {
+            GO(nullptr, tamriel, at, 0.0f)
             float land = 0.0f;
-            GO(nullptr, tamriel, (RE::NiPoint3{ 19000, -8000, -3500 }), 5.0f)
-            if (RE::TES::GetSingleton()->GetLandHeight(Player()->GetPosition(), land)) static_cast<RE::TESObjectREFR*>(Player())->SetPosition(RE::NiPoint3{ 19000, -8000, land + 30.0f });
+            if (!RE::TES::GetSingleton()->GetLandHeight(Player()->GetPosition(), land)) continue;
+            const RE::NiPoint3 on{ at.x, at.y, land + 30.0f };
+            static_cast<RE::TESObjectREFR*>(Player())->SetPosition(on);
             co_yield 2.0;
+            cam->ForceThirdPerson();
+            co_yield 1.5;
+            for (int k = 0; k < 6; ++k) {
+                const float yaw = k * 1.0472f;
+                Face(yaw);
+                Player()->SetLooking(0.25f);
+                if (auto* b = Behind()) b->targetZoomOffset = b->currentZoomOffset = 1.0f;
+                co_yield 1.2;
+                const float d = Far();
+                if (d > best) best = d, spot = on, spotYaw = yaw;
+                Note("{} facing {:.1f}: camera gets {:.0f} feet away", At(on), yaw, d / 21.3333f);
+                if (d > 4100.0f) break;
+            }
+            if (best > 4100.0f) break;
         }
+        GO(nullptr, tamriel, spot, spotYaw)
+        static_cast<RE::TESObjectREFR*>(Player())->SetPosition(spot);
         cam->ForceThirdPerson();
         co_yield 3.0;
-        Player()->SetLooking(0.2f);
+        const auto look = [&]() {
+            Face(spotYaw);
+            Player()->SetLooking(0.25f);
+        };
+        look();
+        RE::Console::ExecuteCommand("tm");  // the pictures without bars and compass
         struct Row { float feet, clicks; };
         for (auto& r : { Row{ 28, 16 }, Row{ 50, 20 }, Row{ 75, 20 }, Row{ 120, 20 }, Row{ 200, 20 }, Row{ 200, 60 }, Row{ 75, 8 } }) {
             const bool sent = Menu("SetBoth", float(r.feet), float(r.clicks));
+            look();
             co_yield 2.0;
             auto* b = Behind();
             if (!sent || !b) {
@@ -806,6 +834,7 @@ namespace {
         Wheel(true);
         co_yield 3.0;
         const bool third = Behind() != nullptr;
+        look();
         Result(first && third, kM, std::format("200 feet: wheel all the way in = first person {} ({} clicks), one click out = third person {} at {:.0f} feet", first, in, third, Far() / 21.3333f));
         if (!third) cam->ForceThirdPerson();
         co_yield 1.0;
@@ -829,9 +858,8 @@ namespace {
         co_yield 2.0;
         Result(room < 1500.0f, kM, std::format("Sleeping Giant Inn at 200 feet: the walls stop the camera at {:.0f} feet", room / 21.3333f));
         // on a horse
-        GO(nullptr, tamriel, (RE::NiPoint3{ 19000, -8000, -3500 }), 5.0f)
-        float land = 0.0f;
-        if (RE::TES::GetSingleton()->GetLandHeight(Player()->GetPosition(), land)) static_cast<RE::TESObjectREFR*>(Player())->SetPosition(RE::NiPoint3{ 19000, -8000, land + 30.0f });
+        GO(nullptr, tamriel, spot, spotYaw)
+        static_cast<RE::TESObjectREFR*>(Player())->SetPosition(spot);
         co_yield 2.0;
         Menu("SetBoth", 75.0f, 20.0f);
         if (auto* base = RE::TESForm::LookupByID<RE::TESNPC>(0x109AB1)) {
